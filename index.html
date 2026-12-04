@@ -236,6 +236,9 @@ h2{font-size:26px;font-weight:800;line-height:1.1}
 .sheetd p{color:var(--muted);margin:6px 0 18px}
 .sheetd .seg{margin-bottom:12px}
 .stack{display:grid;gap:10px;margin-top:8px}
+.hold-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 16px}
+.hold-grid.one{grid-template-columns:1fr}
+.hold-grid img{width:100%;max-height:52vh;object-fit:contain;border-radius:16px;background:var(--surface2);-webkit-touch-callout:default;user-select:none}
 .danger{background:var(--coral);color:#fff}
 .toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);transform:translate(-50%,-160%);background:var(--text);color:var(--bg);padding:6px 6px 6px 18px;min-height:48px;border-radius:30px;font-weight:600;z-index:70;visibility:hidden;transition:transform .3s,visibility 0s .3s;white-space:nowrap;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:12px;box-shadow:0 12px 30px rgba(0,0,0,.3)}
 .toast.show{transform:translate(-50%,0);visibility:visible;transition:transform .3s}
@@ -392,15 +395,13 @@ h2{font-size:26px;font-weight:800;line-height:1.1}
   </div>
 </div>
 
-<div class="scrim" id="saveScrim">
+<div class="scrim" id="holdSaveScrim">
   <div class="sheetd" role="dialog" aria-modal="true">
-    <h2 id="saveH">Save photos</h2>
-    <p id="saveP">Choose how you'd like to save your selected frames.</p>
-    <div class="stack">
-      <button class="btn primary hide" id="saveShare">Save to Photos / Share</button>
-      <button class="btn primary" id="saveZip">Download all as ZIP</button>
-      <button class="btn ghost" id="saveEach">Download individual JPEGs</button>
-      <button class="btn ghost" id="saveClose">Cancel</button>
+    <h2>Save to Photos</h2>
+    <p id="holdSaveP">Touch and hold an image, then tap Save to Photos.</p>
+    <div class="hold-grid" id="holdGrid"></div>
+    <div class="row">
+      <button class="btn ghost full" id="holdClose">Done</button>
     </div>
   </div>
 </div>
@@ -433,8 +434,8 @@ h2{font-size:26px;font-weight:800;line-height:1.1}
     <div class="tog"><span>Date stamp</span><button class="sw" id="stripDate" role="switch" aria-checked="true" aria-label="Date stamp"></button></div>
     <div class="row">
       <button class="btn ghost" id="stripClose">Close</button>
-      <button class="btn primary" id="stripDl">Download PNG</button>
-      <button class="btn ghost full hide" id="stripShare">Share / Save to Photos</button>
+      <button class="btn primary" id="stripDl">Save strip</button>
+      <button class="btn ghost full hide" id="stripShare">Share</button>
     </div>
   </div>
 </div>
@@ -460,7 +461,7 @@ h2{font-size:26px;font-weight:800;line-height:1.1}
     <button id="vdel"></button>
     <button id="vsave">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
-      Download
+      Save
     </button>
   </div>
 </div>
@@ -582,6 +583,7 @@ var nid=1,cancelled=false,camStream=null,facing='user',camAbort=false,pT,lastTap
 function vis(){return filter==='top'?frames.slice(0,4):frames}
 function selectedFrames(){return frames.filter(function(f){return picked[f.id]||liked[f.id]})}
 
+var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function canShareFiles(){
   try{
     if(!navigator.canShare||!navigator.share)return false;
@@ -590,10 +592,9 @@ function canShareFiles(){
   }catch(e){return false}
 }
 var hasFileShare=canShareFiles();
-if(hasFileShare){
+if(hasFileShare&&!isIOS){
   $('#vshare').classList.remove('hide');
   $('#stripShare').classList.remove('hide');
-  $('#saveShare').classList.remove('hide');
 }
 
 function render(){
@@ -688,10 +689,9 @@ function toBlobU(u){
   for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);
   return new Blob([a],{type:m});
 }
-function toUint8(u){
-  var b=atob(u.split(',')[1]),a=new Uint8Array(b.length);
-  for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);
-  return a;
+function stamp(){
+  var d=new Date(),p=function(n){return n<10?'0'+n:''+n};
+  return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds());
 }
 function triggerDownload(blob,filename){
   var url=URL.createObjectURL(blob);
@@ -704,135 +704,65 @@ function triggerDownload(blob,filename){
   a.remove();
   setTimeout(function(){URL.revokeObjectURL(url)},60000);
 }
-
-var crcTable=(function(){
-  var t=new Uint32Array(256),c;
-  for(var n=0;n<256;n++){
-    c=n;
-    for(var k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;
-    t[n]=c>>>0;
-  }
-  return t;
-})();
-function crc32(bytes){
-  var c=0xFFFFFFFF;
-  for(var i=0;i<bytes.length;i++)c=crcTable[(c^bytes[i])&0xFF]^(c>>>8);
-  return (c^0xFFFFFFFF)>>>0;
+function openHoldSave(srcs,singleMsg){
+  var g=$('#holdGrid');
+  g.className='hold-grid'+(srcs.length===1?' one':'');
+  g.innerHTML=srcs.map(function(s,i){return '<img src="'+s+'" alt="PoseBuddy image '+(i+1)+'">'}).join('');
+  $('#holdSaveP').textContent=singleMsg||(srcs.length===1
+    ?'Touch and hold the image, then tap Save to Photos.'
+    :'Touch and hold each image, then tap Save to Photos.');
+  $('#holdSaveScrim').classList.add('show');
 }
-function makeZip(entries){
-  var enc=new TextEncoder(),parts=[],cd=[],offset=0;
-  entries.forEach(function(e){
-    var name=enc.encode(e.name),data=e.data,crc=crc32(data);
-    var lh=new ArrayBuffer(30+name.length),lv=new DataView(lh);
-    lv.setUint32(0,0x04034B50,true);
-    lv.setUint16(4,20,true);
-    lv.setUint16(6,0x0800,true);
-    lv.setUint16(8,0,true);
-    lv.setUint16(10,0,true);
-    lv.setUint16(12,0,true);
-    lv.setUint32(14,crc,true);
-    lv.setUint32(18,data.length,true);
-    lv.setUint32(22,data.length,true);
-    lv.setUint16(26,name.length,true);
-    lv.setUint16(28,0,true);
-    new Uint8Array(lh,30).set(name);
-    parts.push(new Uint8Array(lh),data);
+$('#holdClose').onclick=function(){$('#holdSaveScrim').classList.remove('show')};
 
-    var ch=new ArrayBuffer(46+name.length),cv=new DataView(ch);
-    cv.setUint32(0,0x02014B50,true);
-    cv.setUint16(4,20,true);
-    cv.setUint16(6,20,true);
-    cv.setUint16(8,0x0800,true);
-    cv.setUint16(10,0,true);
-    cv.setUint16(12,0,true);
-    cv.setUint16(14,0,true);
-    cv.setUint32(16,crc,true);
-    cv.setUint32(20,data.length,true);
-    cv.setUint32(24,data.length,true);
-    cv.setUint16(28,name.length,true);
-    cv.setUint16(30,0,true);
-    cv.setUint16(32,0,true);
-    cv.setUint16(34,0,true);
-    cv.setUint16(36,0,true);
-    cv.setUint32(38,0,true);
-    cv.setUint32(42,offset,true);
-    new Uint8Array(ch,46).set(name);
-    cd.push(new Uint8Array(ch));
-    offset+=30+name.length+data.length;
-  });
-  var cdLen=cd.reduce(function(s,a){return s+a.length},0);
-  var eocd=new ArrayBuffer(22),ev=new DataView(eocd);
-  ev.setUint32(0,0x06054B50,true);
-  ev.setUint16(4,0,true);
-  ev.setUint16(6,0,true);
-  ev.setUint16(8,entries.length,true);
-  ev.setUint16(10,entries.length,true);
-  ev.setUint32(12,cdLen,true);
-  ev.setUint32(16,offset,true);
-  ev.setUint16(20,0,true);
-  return new Blob(parts.concat(cd,[new Uint8Array(eocd)]),{type:'application/zip'});
-}
-
-function downloadSingleFrame(f,idx){
-  var name='posebuddy-'+(idx||1)+'.jpg';
-  triggerDownload(toBlobU(f.src),name);
-  toast('Downloaded '+name);
-}
-async function shareFrameList(list){
-  if(!list.length)return false;
-  var files=list.map(function(f,i){
-    return new File([toBlobU(f.src)],'posebuddy-'+(i+1)+'.jpg',{type:'image/jpeg'});
-  });
+function shareImageFiles(files,fallbackSrcs){
   if(navigator.canShare&&navigator.canShare({files:files})){
-    try{await navigator.share({files:files});return true}
-    catch(e){if(e&&e.name==='AbortError')return true}
+    try{
+      var pr=navigator.share({files:files});
+      if(pr&&pr.then){
+        pr.catch(function(e){
+          if(e&&e.name==='AbortError')return;
+          openHoldSave(fallbackSrcs);
+        });
+      }
+      return true;
+    }catch(e){
+      if(e&&e.name==='AbortError')return true;
+    }
   }
   return false;
 }
-function downloadIndividual(list){
+function saveFramesToDevice(list){
+  if(!list.length)return;
+  var ts=stamp();
+  var files=list.map(function(f,i){
+    return new File([toBlobU(f.src)],'posebuddy-'+ts+'-'+(i+1)+'.jpg',{type:'image/jpeg'});
+  });
+  if(isIOS){
+    if(!shareImageFiles(files,list.map(function(f){return f.src}))){
+      openHoldSave(list.map(function(f){return f.src}));
+    }
+    return;
+  }
   list.forEach(function(f,i){
-    var fn=function(){triggerDownload(toBlobU(f.src),'posebuddy-'+(i+1)+'.jpg')};
-    if(i===0)fn();else setTimeout(fn,i*220);
+    var fn=function(){triggerDownload(toBlobU(f.src),files[i].name)};
+    if(i===0)fn();else setTimeout(fn,i*200);
   });
-  toast('Downloading '+list.length+(list.length>1?' photos':' photo'));
+  toast(list.length===1?'Saved to Gallery / Downloads':'Saved '+list.length+' photos to Gallery');
 }
-function downloadZip(list){
-  var entries=list.map(function(f,i){
-    return {name:'posebuddy-'+(i+1)+'.jpg',data:toUint8(f.src)};
+function shareFramesNative(list){
+  if(!list.length)return;
+  var ts=stamp();
+  var files=list.map(function(f,i){
+    return new File([toBlobU(f.src)],'posebuddy-'+ts+'-'+(i+1)+'.jpg',{type:'image/jpeg'});
   });
-  triggerDownload(makeZip(entries),'posebuddy-photos.zip');
-  toast('Downloaded posebuddy-photos.zip');
+  if(!shareImageFiles(files,list.map(function(f){return f.src}))){
+    saveFramesToDevice(list);
+  }
 }
 
 $('#saveBtn').onclick=function(){
-  var list=selectedFrames();
-  if(!list.length)return;
-  if(list.length===1){
-    downloadSingleFrame(list[0],1);
-    return;
-  }
-  $('#saveH').textContent='Save '+list.length+' photos';
-  $('#saveP').textContent=hasFileShare
-    ?'Save straight to Photos via Share, or download as a ZIP or separate JPEGs.'
-    :'Download all selected frames as one ZIP archive or separate JPEGs.';
-  $('#saveScrim').classList.add('show');
-};
-$('#saveClose').onclick=function(){$('#saveScrim').classList.remove('show')};
-$('#saveShare').onclick=async function(){
-  var list=selectedFrames();
-  $('#saveScrim').classList.remove('show');
-  var ok=await shareFrameList(list);
-  if(!ok)downloadZip(list);
-};
-$('#saveZip').onclick=function(){
-  var list=selectedFrames();
-  $('#saveScrim').classList.remove('show');
-  if(list.length)downloadZip(list);
-};
-$('#saveEach').onclick=function(){
-  var list=selectedFrames();
-  $('#saveScrim').classList.remove('show');
-  if(list.length)downloadIndividual(list);
+  saveFramesToDevice(selectedFrames());
 };
 
 async function drawStrip(){
@@ -881,18 +811,25 @@ $('#stripBg').onclick=function(e){
 };
 $('#stripDl').onclick=function(){
   if(!stripBlob){toast('Strip is still rendering');return}
-  triggerDownload(stripBlob,'posebuddy-strip.png');
-  toast('Downloaded posebuddy-strip.png');
-};
-$('#stripShare').onclick=async function(){
-  if(!stripBlob){toast('Strip is still rendering');return}
-  var f=new File([stripBlob],'posebuddy-strip.png',{type:'image/png'});
-  if(navigator.canShare&&navigator.canShare({files:[f]})){
-    try{await navigator.share({files:[f]});return}
-    catch(e){if(e&&e.name==='AbortError')return}
+  var name='posebuddy-strip-'+stamp()+'.png';
+  if(isIOS){
+    var f=new File([stripBlob],name,{type:'image/png'});
+    if(!shareImageFiles([f],[$('#stripc').toDataURL('image/png')])){
+      openHoldSave([$('#stripc').toDataURL('image/png')]);
+    }
+    return;
   }
-  triggerDownload(stripBlob,'posebuddy-strip.png');
-  toast('Downloaded posebuddy-strip.png');
+  triggerDownload(stripBlob,name);
+  toast('Saved strip to Gallery / Downloads');
+};
+$('#stripShare').onclick=function(){
+  if(!stripBlob){toast('Strip is still rendering');return}
+  var name='posebuddy-strip-'+stamp()+'.png';
+  var f=new File([stripBlob],name,{type:'image/png'});
+  if(!shareImageFiles([f],[$('#stripc').toDataURL('image/png')])){
+    triggerDownload(stripBlob,name);
+    toast('Saved strip to Gallery / Downloads');
+  }
 };
 
 function openView(id){vid=id;$('#view').classList.add('show');drawView()}
@@ -923,14 +860,12 @@ $('#vzoom').onclick=function(){$('#vimg').classList.toggle('zoom')};
 $('#vlike').onclick=function(){liked[vid]=!liked[vid];drawView();buzz(15)};
 $('#vpick').onclick=function(){picked[vid]=!picked[vid];drawView()};
 $('#vsave').onclick=function(){
-  var v=vis(),idx=v.findIndex(function(f){return f.id===vid});
-  if(idx>=0)downloadSingleFrame(v[idx],idx+1);
-};
-$('#vshare').onclick=async function(){
   var list=frames.filter(function(f){return f.id===vid});
-  if(!list.length)return;
-  var ok=await shareFrameList(list);
-  if(!ok)downloadSingleFrame(list[0],1);
+  if(list.length)saveFramesToDevice(list);
+};
+$('#vshare').onclick=function(){
+  var list=frames.filter(function(f){return f.id===vid});
+  if(list.length)shareFramesNative(list);
 };
 $('#vdel').onclick=function(){
   var ix=frames.findIndex(function(f){return f.id===vid});
