@@ -1,5 +1,5 @@
 // PoseBuddy service worker: app shell works offline after the first visit.
-const V = 'pb-v5';
+const V = 'pb-v6';
 const SHELL = [
   './',
   'index.html',
