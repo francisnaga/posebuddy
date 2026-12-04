@@ -1,9 +1,14 @@
 // PoseBuddy service worker: app shell works offline after the first visit.
-const V = 'pb-v3';
+const V = 'pb-v4';
 const SHELL = [
   './',
   'index.html',
   'manifest.webmanifest',
+  'frames/frame-1.jpg',
+  'frames/frame-2.jpg',
+  'frames/frame-3.jpg',
+  'frames/frame-4.jpg',
+  'frames/frame-5.jpg',
   'icons/apple-touch-icon.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
