@@ -432,7 +432,6 @@ h2{font-size:26px;font-weight:800;line-height:1.1}
       <button aria-pressed="false" data-b="#191918">Charcoal</button>
       <button aria-pressed="false" data-b="#EAE4D8">Sand</button>
     </div>
-    <div class="tog"><span>Date stamp</span><button class="sw" id="stripDate" role="switch" aria-checked="true" aria-label="Date stamp"></button></div>
     <div class="row">
       <button class="btn ghost" id="stripClose">Close</button>
       <button class="btn primary" id="stripDl">Save strip</button>
@@ -516,7 +515,7 @@ function toast(t,a,fn){
   e._t=setTimeout(function(){e.classList.remove('show')},a?4500:2400);
 }
 
-var cfg={c:'5s',i:'2s',n:'6',r:'3:4',mirror:true,flash:true,stripDate:true};
+var cfg={c:'5s',i:'2s',n:'6',r:'3:4',mirror:true,flash:true};
 try{
   var sc=JSON.parse(localStorage.getItem('pb-cfg')||'null');
   if(sc&&typeof sc==='object'){
@@ -534,7 +533,6 @@ function syncCfgUI(){
   });
   $('#swMirror').setAttribute('aria-checked',String(!!cfg.mirror));
   $('#swFlash').setAttribute('aria-checked',String(!!cfg.flash));
-  $('#stripDate').setAttribute('aria-checked',String(!!cfg.stripDate));
   $('#sumtxt').textContent=cfg.c+' · every '+cfg.i+' · '+cfg.n+' shots · '+cfg.r;
 }
 syncCfgUI();
@@ -549,7 +547,6 @@ document.querySelectorAll('.seg[data-k]').forEach(function(g){
 });
 $('#swMirror').onclick=function(){cfg.mirror=!cfg.mirror;syncCfgUI();saveCfg()};
 $('#swFlash').onclick=function(){cfg.flash=!cfg.flash;syncCfgUI();saveCfg()};
-$('#stripDate').onclick=function(){cfg.stripDate=!cfg.stripDate;syncCfgUI();saveCfg();drawStrip()};
 
 var poses=[
   'Hands in pockets','Over-shoulder glance','Mid-step walking','Leaning on a wall',
@@ -766,11 +763,39 @@ $('#saveBtn').onclick=function(){
   saveFramesToDevice(selectedFrames());
 };
 
+function drawBrandMark(x,ox,oy,sz,ink){
+  var k=sz/48,gr=x.createLinearGradient(ox+4*k,oy+4*k,ox+44*k,oy+44*k);
+  gr.addColorStop(0,'#7A58FF');gr.addColorStop(1,'#FF5C84');
+  x.save();
+  x.translate(ox,oy);x.scale(k,k);
+  x.strokeStyle=gr;x.fillStyle=gr;x.lineCap='round';x.lineJoin='round';
+  x.lineWidth=4.5;
+  x.beginPath();
+  x.moveTo(5,17);x.lineTo(5,10);x.quadraticCurveTo(5,5,10,5);x.lineTo(17,5);
+  x.moveTo(5,31);x.lineTo(5,38);x.quadraticCurveTo(5,43,10,43);x.lineTo(17,43);
+  x.moveTo(43,31);x.lineTo(43,38);x.quadraticCurveTo(43,43,38,43);x.lineTo(31,43);
+  x.stroke();
+  x.beginPath();x.arc(40,8,4.2,0,Math.PI*2);
+  x.fillStyle='#D4FF3F';x.fill();
+  x.lineWidth=1.4;x.strokeStyle=ink;x.stroke();
+  x.fillStyle=gr;x.strokeStyle=gr;
+  x.beginPath();x.arc(24,17,5,0,Math.PI*2);x.fill();
+  x.lineWidth=4;
+  x.beginPath();
+  x.moveTo(24,25);x.lineTo(24,32);
+  x.moveTo(24,28);x.lineTo(18,31.5);
+  x.moveTo(24,28);x.lineTo(30,24);
+  x.moveTo(24,32);x.lineTo(20,40);
+  x.moveTo(24,32);x.lineTo(28.5,40);
+  x.stroke();
+  x.restore();
+}
 async function drawStrip(){
   var c=$('#stripc'),x=c.getContext('2d'),sel=selectedFrames().slice(0,4);
   if(!sel.length)sel=frames.slice(0,4);
   if(!sel.length)return;
   stripBlob=null;
+  if(document.fonts&&document.fonts.ready){try{await Promise.race([document.fonts.ready,sleep(400)])}catch(e){}}
   await Promise.all(sel.map(function(f){
     if(!f.img){f.img=new Image();f.img.src=f.src}
     if(f.img.complete&&f.img.naturalWidth)return Promise.resolve();
@@ -790,10 +815,14 @@ async function drawStrip(){
     var iw=f.img.naturalWidth,ih=f.img.naturalHeight,m=Math.min(iw,ih);
     x.drawImage(f.img,(iw-m)/2,(ih-m)/2,m,m,px,py,s,s);
   }
-  x.fillStyle=dark?'#F3F1EA':'#1C1B18';
-  x.font='700 26px Figtree,system-ui,sans-serif';
-  x.textAlign='center';
-  x.fillText((cfg.stripDate?new Date().toLocaleDateString()+'  ·  ':'')+'PoseBuddy',W/2,H-p-8);
+  var ink=dark?'#F3F1EA':'#1C1B18',brand=dark?'#8E75FF':'#6D4AFF';
+  x.font='800 26px "Bricolage Grotesque",Figtree,system-ui,sans-serif';
+  var logoSz=30,gap=9,w1=x.measureText('Pose').width,w2=x.measureText('Buddy').width;
+  var tot=logoSz+gap+w1+w2,sx=(W-tot)/2,cy=H-p-18;
+  drawBrandMark(x,sx,cy-logoSz/2,logoSz,ink);
+  x.textAlign='left';x.textBaseline='middle';
+  x.fillStyle=ink;x.fillText('Pose',sx+logoSz+gap,cy+1);
+  x.fillStyle=brand;x.fillText('Buddy',sx+logoSz+gap+w1,cy+1);
   c.toBlob(function(b){stripBlob=b},'image/png');
 }
 $('#stripBtn').onclick=function(){$('#stripScrim').classList.add('show');drawStrip()};
