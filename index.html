@@ -955,6 +955,7 @@ function mkCanvas(w,h){var c=document.createElement('canvas');c.width=w;c.height
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
 
 function analyse(src,sw,sh){
+  if(!sw||!sh)return {sh:0,li:0,fa:0};
   var w=160,h=Math.max(8,Math.round(160*sh/sw)),c=mkCanvas(w,h),x=c.getContext('2d',{willReadFrequently:true});
   x.drawImage(src,0,0,w,h);
   var d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h),m=0,clip=0,i,y,xx,k;
@@ -1004,7 +1005,12 @@ function loadVideo(file){
     };
     v.onloadeddata=ok;
     v.oncanplay=ok;
-    v.onloadedmetadata=function(){setTimeout(ok,1200)};
+    v.ontimeupdate=ok;
+    v.onloadedmetadata=function(){
+      if(v.readyState>=2&&v.videoWidth){ok();return}
+      var p=v.play();
+      if(p&&p.then)p.then(function(){if(v.readyState>=2)ok()}).catch(function(){});
+    };
     failTimer=setTimeout(function(){
       if(!fin){cleanup();try{v.remove()}catch(x){}rej(new Error('timeout'))}
     },15000);
@@ -1194,7 +1200,7 @@ async function startCamera(){
   stopCamera();
   try{
     camStream=await navigator.mediaDevices.getUserMedia({
-      video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}},
+      video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080}},
       audio:false
     });
   }catch(e){
